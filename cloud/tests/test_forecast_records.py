@@ -50,11 +50,20 @@ def test_successful_verification_archives_once_and_preserves_first_publication(m
     def fetch(url):
         calls.append(url)
         return json.dumps(forecast()) if "/forecast.json" in url else marker(forecast())
-    path = records.verify("https://example.com", fetcher=fetch)
+    path = records.verify("https://example.com", fetcher=fetch, current="2026-10-24T23:30:00Z")
     original = path.read_bytes()
-    records.verify("https://example.com", fetcher=fetch)
+    records.verify("https://example.com", fetcher=fetch, current="2026-10-24T23:40:00Z")
     assert path.read_bytes() == original
     assert len(calls) == 4
+    assert records.read(tmp_path / "logs/publication-verified.json")["forecastHash"] == records.digest(forecast())
+
+
+def test_verification_after_race_start_acknowledges_without_archiving(monkeypatch, tmp_path):
+    monkeypatch.setattr(records, "ROOT", tmp_path)
+    records.write(records.forecast_path(), forecast())
+    fetch = lambda url: json.dumps(forecast()) if "/forecast.json" in url else marker(forecast())
+    assert records.verify("https://example.com", fetcher=fetch, current="2026-12-07T10:00:00Z") is None
+    assert not list((tmp_path / "data/published").glob("*/*.json"))
     assert records.read(tmp_path / "logs/publication-verified.json")["forecastHash"] == records.digest(forecast())
 
 
@@ -75,7 +84,7 @@ def test_verification_waits_for_pages_activation_beyond_forty_seconds(monkeypatc
         if sum(waits) < 60:
             return "{}"
         return json.dumps(forecast()) if "/forecast.json" in url else marker(forecast())
-    path = records.verify("https://example.com", fetcher=fetch, sleeper=waits.append)
+    path = records.verify("https://example.com", fetcher=fetch, sleeper=waits.append, current="2026-10-24T23:30:00Z")
     assert path.exists()
     assert sum(waits) >= 60
 

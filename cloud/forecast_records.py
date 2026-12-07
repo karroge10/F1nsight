@@ -117,7 +117,7 @@ def check_site(base_url, payload, fetcher=fetch):
         raise ValueError("home page race, stage, model or forecast timestamp differs")
 
 
-def verify(base_url, attempts=13, fetcher=fetch, sleeper=time.sleep):
+def verify(base_url, attempts=13, fetcher=fetch, sleeper=time.sleep, current=None):
     payload = read(forecast_path())
     for attempt in range(attempts):
         try:
@@ -131,7 +131,9 @@ def verify(base_url, attempts=13, fetcher=fetch, sleeper=time.sleep):
     race = payload["race"]
     record_id = digest(payload)
     path = ROOT / "data/published" / f"{race['season']}-{race['round']:02d}" / f"{record_id}.json"
-    if not path.exists():
+    # Off-season and post-race builds still deploy the last forecast; that is not a new publication.
+    started = race_started(payload, current)
+    if not started and not path.exists():
         record = {"schemaVersion": 1, "forecastHash": record_id, "verifiedAt": now(),
                   "siteUrl": base_url, "runUrl": run_url(), "forecast": payload}
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -139,8 +141,18 @@ def verify(base_url, attempts=13, fetcher=fetch, sleeper=time.sleep):
             json.dump(record, stream, ensure_ascii=False, indent=2, allow_nan=False)
     receipt = {"forecastHash": record_id, "verifiedAt": now(), "siteUrl": base_url}
     write(ROOT / "logs/publication-verified.json", receipt)
+    if started and not path.exists():
+        print(f"verified {race['season']} R{race['round']} {race['stage']} {record_id[:12]}; race already started, not archived")
+        return None
     print(f"verified and archived {race['season']} R{race['round']} {race['stage']} {record_id[:12]}")
     return path
+
+
+def race_started(payload, current=None):
+    start = payload["race"].get("date")
+    if not start:
+        return False
+    return timestamp(current or now()) >= timestamp(start)
 
 
 def run_url():

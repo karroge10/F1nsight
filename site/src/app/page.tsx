@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getCalendar, getCircuit, getEntryList, getRace, getLookups, getNextRace, getNextRacePrediction, getStandings } from "@/lib/data";
+import { getCalendar, getCircuit, getCurrentSeason, getEntryList, getRace, getLookups, getNextRace, getNextRacePrediction, getStandings } from "@/lib/data";
 import { ForecastHero, type CircuitFacts } from "@/components/forecast/forecast-hero";
 import type { Circuit, Lookups } from "@/lib/data";
 import { ForecastTable } from "@/components/forecast/forecast-table";
@@ -8,21 +8,56 @@ import { TitleOdds } from "@/components/forecast/title-odds";
 import { TrackRecord } from "@/components/forecast/track-record";
 import { ConstructorForecastList } from "@/components/forecast/constructor-forecast";
 import { Section } from "@/components/ui/section";
-import { getScoredHistory } from "@/lib/model-record";
+import { buildBacktestRecord, getScoredHistory } from "@/lib/model-record";
+import { homeState } from "@/lib/season-state";
+import { SeasonOver } from "@/components/home/season-over";
 import { IconCrown, IconGarage, IconListNumbers, IconPulse } from "@/components/icons";
 
 export const metadata: Metadata = {
-  title: "F1nsight: next race forecast",
+  title: "F1nsight: F1 race forecasts",
 };
 
 export default async function HomePage() {
   const now = new Date();
   const prediction = await getNextRacePrediction();
-  const race = await getNextRace(now);
+  const calendar = await getCalendar(prediction.race.season, now);
+  const history = await getScoredHistory();
+  const state = homeState(calendar, prediction.race);
+  const forecastMarker = (
+    <span
+      hidden
+      id="forecast-publication"
+      data-forecast-generated-at={prediction.generatedAt}
+      data-forecast-model={prediction.model.version}
+      data-forecast-race={`${prediction.race.season}-${prediction.race.round}`}
+      data-forecast-stage={prediction.race.stage}
+    />
+  );
+
+  if (state === "season-over") {
+    const season = prediction.race.season;
+    const finalStandings = await getStandings(season);
+    const lookups = await getLookups();
+    const lastSummary = calendar.filter((r) => r.hasResults).at(-1) ?? null;
+    const lastRace = lastSummary ? await getRace(season, lastSummary.round, now) : null;
+    const record = buildBacktestRecord(history).rows.filter((row) => row.season === season);
+    const current = await getCurrentSeason();
+    const openerSeason = Math.max(current, season + 1);
+    const opener = (await getCalendar(openerSeason, now)).find((r) => !r.cancelled && r.status !== "completed") ?? null;
+    if (finalStandings) {
+      return (
+        <>
+          {forecastMarker}
+          <SeasonOver season={season} standings={finalStandings} lookups={lookups} lastRace={lastRace} record={record} nextSeasonOpener={opener} />
+        </>
+      );
+    }
+  }
+
+  const finished = state !== "upcoming";
+  const race = finished ? (calendar.find((r) => r.round === prediction.race.round) ?? null) : await getNextRace(now);
   const standings = await getStandings(prediction.race.season);
   const entries = await getEntryList(prediction.race.season);
-  const calendar = await getCalendar(prediction.race.season);
-  const history = await getScoredHistory();
   const totalRounds = calendar.filter(race => !race.cancelled).length;
   const circuit = await getCircuit(prediction.race.circuitId);
   const lookups = await getLookups();
@@ -32,15 +67,8 @@ export default async function HomePage() {
 
   return (
     <>
-      <span
-        hidden
-        id="forecast-publication"
-        data-forecast-generated-at={prediction.generatedAt}
-        data-forecast-model={prediction.model.version}
-        data-forecast-race={`${prediction.race.season}-${prediction.race.round}`}
-        data-forecast-stage={prediction.race.stage}
-      />
-      <ForecastHero prediction={prediction} race={race} now={now} totalRounds={totalRounds} facts={facts} />
+      {forecastMarker}
+      <ForecastHero prediction={prediction} race={race} now={now} totalRounds={totalRounds} facts={facts} finished={finished} />
 
       <Section
         title="Race probabilities"

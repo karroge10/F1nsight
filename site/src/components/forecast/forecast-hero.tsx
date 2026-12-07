@@ -16,6 +16,8 @@ interface ForecastHeroProps {
   now: Date;
   totalRounds: number;
   facts: CircuitFacts;
+  /** The forecast race is over: show its finish state instead of a countdown. */
+  finished?: boolean;
 }
 
 export interface CircuitFacts {
@@ -29,7 +31,7 @@ export interface CircuitFacts {
  * each driver's chance of that exact place, then the weekend schedule in the visitor's time
  * zone. Both columns are flex columns whose last block is pushed down, so their bottoms align. All numbers use the sans with tabular figures; no monospace in this block.
  */
-export function ForecastHero({ prediction, race, now, totalRounds, facts }: ForecastHeroProps) {
+export function ForecastHero({ prediction, race, now, totalRounds, facts, finished = false }: ForecastHeroProps) {
   const ordered = predictedOrder(prediction.drivers);
   const winner = ordered[0];
   const podium = ordered.slice(0, 3);
@@ -109,7 +111,20 @@ export function ForecastHero({ prediction, race, now, totalRounds, facts }: Fore
             {prediction.model.market ? <Info text="These are configured weights in a logarithmic blend of model and market winner probabilities, not confidence scores. They were selected in an earlier historical experiment. Market information also adjusts the race simulation, including podium and points probabilities. Backtest results on the Model record page are reported separately." /> : null}
           </p>
           <div className="mt-auto max-w-xl pt-8">
-            <HeroCountdown schedule={schedule} builtAt={builtAt} />
+            {finished ? (
+              <p className="text-ui text-ink-2">
+                Race finished.{" "}
+                {race?.hasResults ? (
+                  <Link href={`/races/${prediction.race.season}/${prediction.race.round}`} className="tap-hit text-ink underline underline-offset-2">
+                    Results
+                  </Link>
+                ) : (
+                  "Results pending."
+                )}
+              </p>
+            ) : (
+              <HeroCountdown schedule={schedule} builtAt={builtAt} />
+            )}
           </div>
         </div>
 
