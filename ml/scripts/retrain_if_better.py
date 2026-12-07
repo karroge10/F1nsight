@@ -22,10 +22,13 @@ Steps:
    to the current model straight away, under the refresh lock, so nothing uses the candidate yet.
 4. `f1ml.backtest` for the candidate into ml/staging/<version>/ (the live data/predictions files
    are not touched).
-5. Compare on the races both backtests cover. The candidate must not be worse, by more than
-   that criterion's tolerance, on any of: post-qualifying win log loss, post-qualifying
-   Spearman, pre-weekend win log loss. The tolerances are the seed noise of the ensemble
-   model: 2.83 times (two independent fits, 95%) the spread over three seeds.
+5. Compare on the races both backtests cover, on post-qualifying win log loss,
+   post-qualifying Spearman and pre-weekend win log loss. Each change is measured in units of
+   that criterion's tolerance, the seed noise of the ensemble model: 2.83 times (two
+   independent fits, 95%) the spread over three seeds. The candidate is rejected when the mean
+   of those scores is below -1 (worse overall than noise) or any one criterion is worse by more
+   than 3 tolerances. A dip just past the noise on one criterion does not block a candidate
+   that is level or better overall: it has also learned the newest races.
 6. Promote: models/latest.json -> candidate, staged backtest.json, history/*.json and reports
    copied into place, then `f1ml.predict`. Reject: the current model stays, the candidate folder
    and staging stay on disk for inspection.
@@ -74,6 +77,10 @@ CRITERIA = [
     ("post-qualifying", "spearman", +1, 0.0013),
     ("pre-weekend", "logLossWin", -1, 0.0061),
 ]
+# Reject when the mean score (change / tolerance, positive is better) is below -COMBINED_FLOOR
+# or any single criterion is below -SINGLE_FLOOR.
+COMBINED_FLOOR = 1.0
+SINGLE_FLOOR = 3.0
 FINISHED_DECISIONS = ("promoted", "rejected", "would promote", "would reject")
 
 
@@ -159,7 +166,7 @@ def run_gate(log, no_promote: bool = False, ensemble: list[str] | None = None,
     elif comparison["better_or_equal"] or force:
         promote(log, candidate, staging)
         report["decision"] = "promoted"
-        report["reason"] = "candidate is not worse than the noise tolerance on any criterion"
+        report["reason"] = "candidate is not worse than noise overall or by a wide margin on any criterion"
         if force:
             worse_text = ", ".join(comparison["worse"]) or "nothing"
             report["reason"] = f"forced (--force-promote); the comparison found worse: {worse_text}"
@@ -197,18 +204,25 @@ def compare_backtests(current: dict | None, candidate: dict) -> dict:
     common = sorted(current_ids & candidate_ids)
     rows = []
     worse = []
+    scores = []
     for stage, metric, direction, tolerance in CRITERIA:
         before = _mean_metric(current_races, common, stage, metric)
         after = _mean_metric(candidate_races, common, stage, metric)
         delta = after - before
-        regressed = direction * delta < -tolerance
+        score = direction * delta / tolerance
+        scores.append(score)
+        regressed = score < -SINGLE_FLOOR
         if regressed:
             worse.append(f"{stage} {metric}")
         row = {"stage": stage, "metric": metric, "current": round(before, 5),
                "candidate": round(after, 5), "delta": round(delta, 5), "tolerance": tolerance,
-               "worse": regressed}
+               "score": round(score, 3), "worse": regressed}
         rows.append(row)
-    return {"better_or_equal": not worse, "worse": worse, "races": len(common), "metrics": rows}
+    combined = sum(scores) / len(scores)
+    if combined < -COMBINED_FLOOR:
+        worse.append(f"combined score {combined:.2f}")
+    return {"better_or_equal": not worse, "worse": worse, "races": len(common),
+            "combinedScore": round(combined, 3), "metrics": rows}
 
 
 def promote(log, candidate: dict, staging: Path) -> None:
