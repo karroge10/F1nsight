@@ -16,16 +16,17 @@ interface SeasonOverProps {
   lookups: Lookups;
   lastRace: Race | null;
   record: BacktestRaceRecord[];
+  /** Races this season with a forecast published and verified before the start. */
+  publishedRaces: number;
   nextSeasonOpener: RaceSummary | null;
 }
 
 /** Home page between seasons: champions, final standings, the last result and the model's season record. */
-export function SeasonOver({ season, standings, lookups, lastRace, record, nextSeasonOpener }: SeasonOverProps) {
+export function SeasonOver({ season, standings, lookups, lastRace, record, publishedRaces, nextSeasonOpener }: SeasonOverProps) {
   const driver = standings.drivers.list[0] ?? null;
   const team = standings.constructors.list[0] ?? null;
   const driverTeam = driver?.constructorIds?.[driver.constructorIds.length - 1] ?? "";
   const correct = record.filter((row) => row.winnerCorrect).length;
-  const published = record.filter((row) => row.published).length;
   const meanLogLoss = record.length ? record.reduce((sum, row) => sum + row.logLoss, 0) / record.length : null;
 
   return (
@@ -78,7 +79,7 @@ export function SeasonOver({ season, standings, lookups, lastRace, record, nextS
             <RecordStat label="Winner called" value={`${correct}/${record.length}`} />
             <RecordStat label="Hit rate" value={`${Math.round((correct / record.length) * 100)}%`} />
             <RecordStat label="Log loss" value={meanLogLoss === null ? "" : meanLogLoss.toFixed(2)} />
-            <RecordStat label="Published pre-race" value={String(published)} />
+            <RecordStat label="Published pre-race" value={String(publishedRaces)} />
           </dl>
           <p className="mt-4 text-ui"><Link href="/model-record" className="tap-hit text-ink-2 underline underline-offset-2 hover:text-ink">Full record</Link></p>
         </Section>

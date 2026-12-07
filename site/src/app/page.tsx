@@ -8,7 +8,7 @@ import { TitleOdds } from "@/components/forecast/title-odds";
 import { TrackRecord } from "@/components/forecast/track-record";
 import { ConstructorForecastList } from "@/components/forecast/constructor-forecast";
 import { Section } from "@/components/ui/section";
-import { buildBacktestRecord, getScoredHistory } from "@/lib/model-record";
+import { buildBacktestRecord, getScoredHistory, readPublishedForecastReport } from "@/lib/model-record";
 import { homeState } from "@/lib/season-state";
 import { SeasonOver } from "@/components/home/season-over";
 import { IconCrown, IconGarage, IconListNumbers, IconPulse } from "@/components/icons";
@@ -48,7 +48,7 @@ export default async function HomePage() {
       return (
         <>
           {forecastMarker}
-          <SeasonOver season={season} standings={finalStandings} lookups={lookups} lastRace={lastRace} record={record} nextSeasonOpener={opener} />
+          <SeasonOver season={season} standings={finalStandings} lookups={lookups} lastRace={lastRace} record={record} publishedRaces={(readPublishedForecastReport()?.races ?? []).filter((race) => Math.floor(race.raceId / 100) === season && race.status === "scored").length} nextSeasonOpener={opener} />
         </>
       );
     }
