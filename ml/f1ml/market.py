@@ -15,7 +15,15 @@ pooled forecast gave the real winner 16.0% / 19.4% / 30.5% (geometric mean, 64 r
 without a market keep the model) against 14.9% / 18.6% / 30.0% for the model alone.
 
 Every fetch is archived in data/raw/polymarket/<raceId>/<utc time>.json, so the pooling can be
-scored on races the experiment never saw. A failed fetch, a missing event or a field the event
+scored on races the experiment never saw.
+
+Refit 2026-12 (scripts/exp_stage_weights/fit_weights.py, walk-forward backtest win chances
+against archived prices, 41 to 43 races from 2024 R12 to 2026 R17): mean winner log loss is flat
+between 0.35 and 0.5 at every stage. Before the weekend 0.35 beats 0.2 (1.712 against 1.721,
+bootstrap optimum 0.15 to 0.66) and the published forecasts of 2026 R19 to R23 scored the model
+1.68 against the market's 2.26 before the weekend, so that weight moved up to 0.35. After
+practice and qualifying the optimum (0.5 and 0.4) gains under 0.007 and a weight refitted race
+by race scored worse than the fixed one, so those stay at 0.35. A failed fetch, a missing event or a field the event
 does not cover leaves the forecast as the model's own.
 """
 
@@ -35,7 +43,7 @@ from f1ml import paths
 
 GAMMA_EVENTS = "https://gamma-api.polymarket.com/events"
 F1_TAG = 435
-OURS_WEIGHT = {"pre-weekend": 0.2, "post-practice": 0.35, "post-qualifying": 0.35}
+OURS_WEIGHT = {"pre-weekend": 0.35, "post-practice": 0.35, "post-qualifying": 0.35}
 ARCHIVE_DIR = paths.RAW_DIR / "polymarket"
 TIMEOUT_S = 30
 PROBABILITY_FLOOR = 1e-6
