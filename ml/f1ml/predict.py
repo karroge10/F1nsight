@@ -41,6 +41,10 @@ def main() -> None:
         table = feat.build_feature_table()
         table.to_parquet(paths.FEATURES_PATH, index=False)
     features = pd.read_parquet(paths.FEATURES_PATH)
+    if not features["y_finish"].isna().any():
+        result = {"seasonOver": True, "reason": "no upcoming race: the season is over, kept the last forecast"}
+        print("RESULT " + json.dumps(result))
+        return
     payload, fantasy_payload = run(features, args.stage, args.sims)
     export.write_json(paths.PREDICTIONS_DIR / "next.json", payload)
     if fantasy_payload is not None:

@@ -187,3 +187,18 @@ def test_penalties_fia_timeout_is_deferred_without_marking_success(monkeypatch):
     assert result.status == "skipped"
     assert result.reason == "fia.com unreachable"
     assert "penalties" not in runner.state
+
+
+def test_predict_after_the_last_race_is_skipped_not_failed(monkeypatch):
+    runner = refresh.StepRunner(refresh.RunLog(io.StringIO()), {}, False)
+    monkeypatch.setattr(refresh, "_prediction_inputs", lambda: "inputs-1")
+
+    def season_over(result, *args):
+        result.status = "ok"
+        return 'RESULT {"seasonOver": true, "reason": "no upcoming race"}'
+
+    monkeypatch.setattr(runner, "_run_module", season_over)
+    result = refresh.StepResult("predict")
+    runner.step_predict(result)
+    assert result.status == "skipped"
+    assert result.reason == "no upcoming race"

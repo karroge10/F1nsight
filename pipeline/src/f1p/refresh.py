@@ -257,8 +257,14 @@ class StepRunner:
             result.status = "skipped"
             result.reason = "no input changed since the last forecast"
             return
-        self._run_module(result, "ml", "f1ml.predict")
+        output = self._run_module(result, "ml", "f1ml.predict")
         if result.status != "ok":
+            return
+        details = _result_line(output)
+        if details.get("seasonOver"):
+            result.status = "skipped"
+            result.reason = details["reason"]
+            self.state["predict"] = {"fingerprint": fingerprint}
             return
         after = _read_json(next_path) or {}
         if after.get("generatedAt") == before.get("generatedAt"):
