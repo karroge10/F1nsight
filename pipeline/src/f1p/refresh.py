@@ -264,7 +264,10 @@ class StepRunner:
         if details.get("seasonOver"):
             result.status = "skipped"
             result.reason = details["reason"]
-            self.state["predict"] = {"fingerprint": fingerprint}
+            # cloud/publication.py reads this: the model has no race to forecast, so the last
+            # forecast staying on an older model is not a publication to recover.
+            latest = _read_json(ROOT_DIR / "ml" / "models" / "latest.json") or {}
+            self.state["predict"] = {"fingerprint": fingerprint, "seasonOverModel": latest.get("version")}
             return
         after = _read_json(next_path) or {}
         if after.get("generatedAt") == before.get("generatedAt"):

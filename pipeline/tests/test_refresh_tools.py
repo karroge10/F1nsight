@@ -202,3 +202,23 @@ def test_predict_after_the_last_race_is_skipped_not_failed(monkeypatch):
     runner.step_predict(result)
     assert result.status == "skipped"
     assert result.reason == "no upcoming race"
+
+
+def test_season_over_records_the_model_that_has_no_race_to_forecast(monkeypatch, tmp_path):
+    model = tmp_path / "ml" / "models" / "latest.json"
+    model.parent.mkdir(parents=True)
+    model.write_text(json.dumps({"version": "v2"}), encoding="utf-8")
+    monkeypatch.setattr(refresh, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(refresh, "PREDICTIONS_DIR", tmp_path)
+    monkeypatch.setattr(refresh, "_prediction_inputs", lambda: "inputs")
+    runner = refresh.StepRunner(refresh.RunLog(io.StringIO()), {}, False)
+
+    def season_over(result, *args):
+        result.status = "ok"
+        return 'RESULT {"seasonOver": true, "reason": "no upcoming race"}'
+
+    monkeypatch.setattr(runner, "_run_module", season_over)
+    result = refresh.StepResult("predict")
+    runner.step_predict(result)
+    assert result.status == "skipped"
+    assert runner.state["predict"]["seasonOverModel"] == "v2"

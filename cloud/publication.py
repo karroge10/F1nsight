@@ -19,7 +19,15 @@ def model_version():
 
 def needed():
     state = read(STATE)
-    return bool(state.get("pending") or state.get("model") != model_version())
+    if state.get("pending"):
+        return True
+    model = model_version()
+    if state.get("model") == model:
+        return False
+    # Between seasons the promoted model has no race to forecast, so the published forecast stays on
+    # the older model. The predict step records that; without it every check would rebuild the site.
+    predict = read(ROOT / "logs" / "refresh_state.json").get("predict", {})
+    return model is None or predict.get("seasonOverModel") != model
 
 
 def update(pending):
