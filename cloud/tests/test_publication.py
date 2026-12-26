@@ -86,3 +86,20 @@ def test_deployment_cannot_finish_without_current_verification(monkeypatch, tmp_
     with pytest.raises(ValueError, match="verification"):
         publication.update(False)
     assert publication.needed()
+
+
+def test_model_promoted_after_the_last_race_is_not_due_until_the_next_model(monkeypatch, tmp_path):
+    model = setup_state(monkeypatch, tmp_path)
+    publication.update(False)
+    model.write_text(json.dumps({"version": "v2", "path": "models/v2"}))
+    assert publication.needed()
+    refresh_state = tmp_path / "logs" / "refresh_state.json"
+    refresh_state.write_text(json.dumps({"predict": {"seasonOverModel": "v2"}}))
+    assert not publication.needed()
+    publication.update(True)
+    assert publication.needed()
+    verified_receipt(tmp_path)
+    publication.update(False)
+    assert not publication.needed()
+    model.write_text(json.dumps({"version": "v3", "path": "models/v3"}))
+    assert publication.needed()
